@@ -3,11 +3,12 @@ name: Deploy Givitshop Admin and Website
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
       - 'web/**'
       - 'admin/**'
-      - '.github/workflows/admin-pages.yml'
+      - '.github/workflows/**'
   workflow_dispatch:
 
 permissions:
@@ -24,6 +25,7 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+
     runs-on: ubuntu-latest
 
     steps:
@@ -33,15 +35,19 @@ jobs:
       - name: Siapkan website dan admin
         run: |
           set -e
+
           rm -rf site
           mkdir -p site/admin
+
           cp -R web/. site/
           cp -R admin/. site/admin/
+
           test -f site/index.html
           test -f site/admin/index.html
+
           touch site/.nojekyll
 
-      - name: Konfigurasi Pages
+      - name: Konfigurasi GitHub Pages
         uses: actions/configure-pages@v5
 
       - name: Upload website
