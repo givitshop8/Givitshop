@@ -57,33 +57,12 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 </div>
 <div class="tabs">
  <button class="tab active" id="tabProducts" onclick="showTab('products')">Produk</button>
- <button class="tab" id="tabCategories" onclick="showTab('categories')">Kategori</button>
  <button class="tab" id="tabOrders" onclick="showTab('orders')">Pesanan <span id="newOrderBadge" class="order-badge" style="display:none">0</span></button>
  <button class="tab" id="tabChat" onclick="showTab('chat')">Chat Pembeli</button>
  <button class="tab" id="tabVouchers" onclick="showTab('vouchers')">Voucher</button>
  <button class="tab" id="tabProductPromos" onclick="showTab('productPromos')">Promo Produk</button>
  <button class="tab" id="tabHomeBanner" onclick="showTab('homeBanner')">Foto Beranda</button>
 </div>
-
-<section id="categoriesTab" class="hidden">
- <div class="card">
-  <h2>Kelola Kategori Beranda</h2>
-  <p class="muted">Tambah kategori yang akan muncul di halaman utama pembeli. Kategori yang dihapus tidak menghapus produk; produk lama tetap tersimpan.</p>
-  <div class="grid">
-   <div><label>Nama kategori</label><input id="newCategoryName" maxlength="40" placeholder="Contoh: Bodycare"></div>
-   <div><label>Ikon / Emoji</label><input id="newCategoryIcon" maxlength="8" value="🛍️" placeholder="Contoh: 🧴"></div>
-  </div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-   <button class="btn primary" type="button" onclick="addStoreCategory()">＋ Tambah Kategori</button>
-   <button class="btn secondary" type="button" onclick="loadStoreCategories()">Muat Ulang</button>
-  </div>
-  <p id="categoryAdminMsg" class="muted" role="status"></p>
- </div>
- <div class="card">
-  <h2>Daftar Kategori</h2>
-  <div style="overflow:auto"><table><thead><tr><th>Ikon</th><th>Nama kategori</th><th>Urutan</th><th>Aksi</th></tr></thead><tbody id="storeCategoryRows"><tr><td colspan="4">Memuat kategori...</td></tr></tbody></table></div>
- </div>
-</section>
 
 <section id="productsTab">
 <div class="card" id="bulkExcelCard">
@@ -152,7 +131,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
  <div class="card">
   <h2>Chat Pembeli</h2>
   <p class="muted">Balas pesan pelanggan dari aplikasi Givitshop. Riwayat disimpan di Supabase.</p>
-  <div style="overflow:auto"><table><thead><tr><th>Pesanan</th><th>WhatsApp</th><th>Pesan terakhir</th><th>Waktu</th><th>Aksi</th></tr></thead><tbody id="chatRows"><tr><td colspan="5">Buka tab ini untuk memuat percakapan.</td></tr></tbody></table></div>
+  <div style="overflow:auto"><table><thead><tr><th>Pesanan</th><th>Nama</th><th>WhatsApp</th><th>Pesan terakhir</th><th>Waktu</th><th>Aksi</th></tr></thead><tbody id="chatRows"><tr><td colspan="6">Buka tab ini untuk memuat percakapan.</td></tr></tbody></table></div>
   <button class="btn secondary" style="margin-top:12px" onclick="loadChatConversations()">Muat ulang chat</button>
  </div>
 </section>
@@ -260,7 +239,6 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 const SUPABASE_URL='https://oaojkkhvscbufpakunrs.supabase.co';
 const SUPABASE_KEY='sb_publishable_jeoQMVZMgtnJeUR9tsq8tg_owYrhU-S';
 let token=null, refreshToken=null, refreshingAuth=null, products=[], orders=[];
-let storeCategories=[];
 const ADMIN_TOKEN_KEY='givit_admin_token', ADMIN_REFRESH_KEY='givit_admin_refresh_token';
 let editingVariants=[], editingSizes=[];
 const SEEN_ORDER_KEY='givit_admin_seen_order_ids_v1';
@@ -421,11 +399,54 @@ function removeVariantRow(i){editingVariants.splice(i,1);renderVariantEditor()}
 function addSizeRow(){editingSizes.push({id:null,name:'',is_active:true});renderSizeEditor();renderVariantEditor()}
 function removeSizeRow(i){editingSizes.splice(i,1);renderSizeEditor();renderVariantEditor()}
 function optionFor(v,sizeId){return (v.options||{})[String(sizeId)]||{price:'',stock:0,weight_grams:100}}
+
+function applySameVariantValues(){
+ const priceEl=document.getElementById('sameVariantPrice');
+ const stockEl=document.getElementById('sameVariantStock');
+ const weightEl=document.getElementById('sameVariantWeight');
+ const usePrice=document.getElementById('sameVariantUsePrice').checked;
+ const useStock=document.getElementById('sameVariantUseStock').checked;
+ const useWeight=document.getElementById('sameVariantUseWeight').checked;
+ const priceRaw=priceEl.value.trim(), stockRaw=stockEl.value.trim(), weightRaw=weightEl.value.trim();
+ const applyPrice=usePrice&&priceRaw!=='', applyStock=useStock&&stockRaw!=='', applyWeight=useWeight&&weightRaw!=='';
+ if(!applyPrice&&!applyStock&&!applyWeight){alert('Isi minimal satu nilai dan centang kolom yang ingin disamakan.');return;}
+ const price=Number(priceRaw), stock=Number(stockRaw), weight=Number(weightRaw);
+ if(applyPrice&&(!Number.isFinite(price)||price<0)){alert('Harga harus 0 atau lebih.');return;}
+ if(applyStock&&(!Number.isInteger(stock)||stock<0)){alert('Stok harus bilangan bulat 0 atau lebih.');return;}
+ if(applyWeight&&(!Number.isInteger(weight)||weight<1||weight>1000)){alert('Berat harus 1–1000 gram.');return;}
+ const sizes=editingSizes.filter(x=>String(x.name||'').trim());
+ if(!editingVariants.length||!sizes.length){alert('Tambahkan minimal satu varian dan satu ukuran terlebih dahulu.');return;}
+ if(!confirm('Terapkan nilai yang dipilih ke SEMUA kombinasi varian dan ukuran? Nilai lama pada kolom yang dipilih akan diganti.'))return;
+ editingVariants.forEach(v=>{
+   v.options=v.options||{};
+   sizes.forEach(z=>{
+     const sid=String(z.id);
+     v.options[sid]=v.options[sid]||{};
+     if(applyPrice)v.options[sid].price=price;
+     if(applyStock)v.options[sid].stock=stock;
+     if(applyWeight)v.options[sid].weight_grams=weight;
+   });
+ });
+ renderVariantEditor();
+ const msg=document.getElementById('sameVariantMsg');
+ if(msg)msg.textContent='Nilai berhasil diterapkan ke '+(editingVariants.length*sizes.length)+' kombinasi. Klik “Simpan Produk” untuk menyimpan perubahan.';
+}
 function renderVariantEditor(){
  const el=document.getElementById('variantEditor');if(!el)return;
  const sizes=editingSizes.filter(x=>String(x.name||'').trim());
  if(!editingVariants.length){el.innerHTML='<div class="muted">Belum ada varian.</div>';return}
- let head=`<div style="overflow:auto"><table style="width:100%;min-width:${Math.max(760,420+sizes.length*270)}px;border-collapse:collapse"><thead><tr><th style="padding:8px;border-bottom:1px solid var(--line)">No</th><th style="padding:8px;border-bottom:1px solid var(--line)">Nama Varian</th><th style="padding:8px;border-bottom:1px solid var(--line)">Gambar</th>`;
+ let bulkPanel=`<div class="card" style="margin:10px 0;padding:12px;border:1px solid var(--line);background:#fff8fa">
+ <b style="display:block;margin-bottom:5px">Samakan Harga, Stok &amp; Berat Semua Varian</b>
+ <div class="muted" style="font-size:12px;margin-bottom:10px">Isi nilai yang ingin disamakan. Centang kolom yang akan diterapkan; kolom yang tidak dicentang tidak berubah.</div>
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;align-items:end">
+  <div><label style="display:flex;gap:6px;align-items:center"><input id="sameVariantUsePrice" type="checkbox" checked> Harga</label><input id="sameVariantPrice" type="number" min="0" placeholder="Harga sama"></div>
+  <div><label style="display:flex;gap:6px;align-items:center"><input id="sameVariantUseStock" type="checkbox" checked> Stok</label><input id="sameVariantStock" type="number" min="0" step="1" placeholder="Stok sama"></div>
+  <div><label style="display:flex;gap:6px;align-items:center"><input id="sameVariantUseWeight" type="checkbox" checked> Berat (gram)</label><input id="sameVariantWeight" type="number" min="1" max="1000" step="1" placeholder="Berat sama"></div>
+  <div><button type="button" class="btn secondary" onclick="applySameVariantValues()">Terapkan ke Semua</button></div>
+ </div>
+ <div id="sameVariantMsg" class="muted" style="font-size:12px;margin-top:7px" aria-live="polite"></div>
+ </div>`;
+ let head=bulkPanel+`<div style="overflow:auto"><table style="width:100%;min-width:${Math.max(760,420+sizes.length*270)}px;border-collapse:collapse"><thead><tr><th style="padding:8px;border-bottom:1px solid var(--line)">No</th><th style="padding:8px;border-bottom:1px solid var(--line)">Nama Varian</th><th style="padding:8px;border-bottom:1px solid var(--line)">Gambar</th>`;
  sizes.forEach(z=>{head+=`<th colspan="3" style="padding:8px;border-bottom:1px solid var(--line);text-align:center">${esc(z.name)}<div style="font-size:10px;color:#777;font-weight:400">Harga · Stok · Berat</div></th>`});
  head+='<th style="padding:8px;border-bottom:1px solid var(--line)">Aksi</th></tr></thead><tbody>';
  let rows=editingVariants.map((v,i)=>{
@@ -606,118 +627,31 @@ async function saveHomeBanner(){const msg=document.getElementById('homeBannerMsg
 async function removeHomeBanner(){if(!confirm('Hapus foto banner khusus dan kembali ke tampilan bawaan?'))return;const msg=document.getElementById('homeBannerMsg');try{await api('/rest/v1/homepage_settings?id=eq.main',{method:'DELETE',headers:{Prefer:'return=minimal'}});currentHomeBannerUrl=null;document.getElementById('homeBannerPreview').removeAttribute('src');document.getElementById('homeBannerPreview').style.display='none';document.getElementById('homeBannerFile').value='';msg.textContent='Foto khusus dihapus. Aplikasi akan memakai tampilan banner bawaan.'}catch(e){msg.textContent='Gagal menghapus pengaturan foto: '+e.message}}
 
 function closeDetail(e){if(!e||e.target?.id==='detailModal')document.getElementById('detailModal').classList.add('hidden')}
-
-function renderCategoryIconAdmin(value){
- const v=String(value||'🛍️');
- if(/^https?:\/\//i.test(v)||/^data:image\//i.test(v)){
-  return `<img src="${esc(v)}" alt="Ikon kategori" style="width:42px;height:42px;object-fit:contain;border-radius:8px;background:#fff">`;
- }
- return esc(v);
-}
-async function compressCategoryIcon(file){
- if(!file||!file.type.startsWith('image/'))throw new Error('Pilih file gambar yang valid.');
- const dataUrl=await new Promise((resolve,reject)=>{
-  const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('Gagal membaca gambar.'));reader.readAsDataURL(file);
- });
- const img=await new Promise((resolve,reject)=>{
-  const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(new Error('Gambar tidak bisa dibuka.'));image.src=dataUrl;
- });
- const canvas=document.createElement('canvas');
- const scale=Math.min(1,256/Math.max(img.width,img.height));
- canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
- canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
- return canvas.toDataURL('image/jpeg',0.78);
-}
-async function updateCategoryIcon(id,input){
- const file=input.files&&input.files[0];if(!file)return;
- const msg=document.getElementById('categoryAdminMsg');
- try{
-  msg.textContent='Memproses gambar ikon...';
-  const icon=await compressCategoryIcon(file);
-  msg.textContent='Menyimpan gambar ikon...';
-  await api('/rest/v1/store_categories?id=eq.'+encodeURIComponent(id),{
-   method:'PATCH',headers:{'Prefer':'return=minimal'},body:JSON.stringify({icon})
-  });
-  msg.textContent='Gambar ikon kategori berhasil diperbarui.';
-  await loadStoreCategories();
- }catch(e){msg.textContent='Gagal mengganti gambar ikon: '+e.message;}
- finally{input.value='';}
-}
-async function loadStoreCategories(){
- const body=document.getElementById('storeCategoryRows');
- const msg=document.getElementById('categoryAdminMsg');
- if(body)body.innerHTML='<tr><td colspan="4">Memuat kategori...</td></tr>';
- try{
-  storeCategories=await api('/rest/v1/store_categories?select=*&order=sort_order.asc,name.asc');
-  if(!Array.isArray(storeCategories))storeCategories=[];
-  if(body)body.innerHTML=storeCategories.length?storeCategories.map(c=>`<tr>
-  <td style="font-size:22px">${renderCategoryIconAdmin(c.icon)}</td>
-  <td><b>${esc(c.name)}</b></td>
-  <td>${Number(c.sort_order)||0}</td>
-  <td style="min-width:210px">
-   <label class="btn secondary mini" style="display:inline-block;cursor:pointer;margin:2px">Ganti gambar
-    <input type="file" accept="image/*" style="display:none" onchange="updateCategoryIcon('${String(c.id)}',this)">
-   </label>
-   <button class="btn danger mini" type="button" onclick="deleteStoreCategory('${String(c.id)}')">Hapus</button>
-  </td>
- </tr>` ).join(''):'<tr><td colspan="4">Belum ada kategori.</td></tr>';
-  if(msg)msg.textContent='Kategori berhasil dimuat.';
- }catch(e){
-  if(body)body.innerHTML='<tr><td colspan="4">Gagal memuat kategori.</td></tr>';
-  if(msg)msg.textContent='Gagal memuat kategori: '+e.message+'. Pastikan SQL kategori sudah dijalankan di Supabase.';
- }
-}
-async function addStoreCategory(){
- const name=document.getElementById('newCategoryName').value.trim();
- const icon=document.getElementById('newCategoryIcon').value.trim()||'🛍️';
- const msg=document.getElementById('categoryAdminMsg');
- if(!name){msg.textContent='Nama kategori wajib diisi.';return}
- if(storeCategories.some(c=>String(c.name).toLocaleLowerCase('id-ID')===name.toLocaleLowerCase('id-ID'))){msg.textContent='Kategori tersebut sudah ada.';return}
- msg.textContent='Menyimpan kategori...';
- try{
-  await api('/rest/v1/store_categories',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify({id:crypto.randomUUID(),name,icon,sort_order:storeCategories.length+1,is_active:true})});
-  document.getElementById('newCategoryName').value='';
-  msg.textContent='Kategori berhasil ditambahkan.';
-  await loadStoreCategories();
- }catch(e){msg.textContent='Gagal menambahkan kategori: '+e.message}
-}
-async function deleteStoreCategory(id){
- const c=storeCategories.find(x=>String(x.id)===String(id));
- if(!c)return;
- if(!confirm('Hapus kategori "'+c.name+'"? Produk yang memakai kategori ini tidak ikut terhapus.'))return;
- const msg=document.getElementById('categoryAdminMsg');msg.textContent='Menghapus kategori...';
- try{
-  await api('/rest/v1/store_categories?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:{'Prefer':'return=minimal'}});
-  msg.textContent='Kategori berhasil dihapus.';
-  await loadStoreCategories();
- }catch(e){msg.textContent='Gagal menghapus kategori: '+e.message}
-}
-
-function showTab(t){productsTab.classList.toggle('hidden',t!=='products');categoriesTab.classList.toggle('hidden',t!=='categories');ordersTab.classList.toggle('hidden',t!=='orders');chatTab.classList.toggle('hidden',t!=='chat');vouchersTab.classList.toggle('hidden',t!=='vouchers');productPromosTab.classList.toggle('hidden',t!=='productPromos');homeBannerTab.classList.toggle('hidden',t!=='homeBanner');tabProducts.classList.toggle('active',t==='products');tabCategories.classList.toggle('active',t==='categories');tabOrders.classList.toggle('active',t==='orders');tabChat.classList.toggle('active',t==='chat');tabVouchers.classList.toggle('active',t==='vouchers');tabProductPromos.classList.toggle('active',t==='productPromos');tabHomeBanner.classList.toggle('active',t==='homeBanner');if(t==='categories')loadStoreCategories();if(t==='chat')loadChatConversations();if(t==='vouchers')loadVouchers();if(t==='productPromos')loadProductPromos();if(t==='homeBanner')loadHomeBanner()}
+function showTab(t){productsTab.classList.toggle('hidden',t!=='products');ordersTab.classList.toggle('hidden',t!=='orders');chatTab.classList.toggle('hidden',t!=='chat');vouchersTab.classList.toggle('hidden',t!=='vouchers');productPromosTab.classList.toggle('hidden',t!=='productPromos');homeBannerTab.classList.toggle('hidden',t!=='homeBanner');tabProducts.classList.toggle('active',t==='products');tabOrders.classList.toggle('active',t==='orders');tabChat.classList.toggle('active',t==='chat');tabVouchers.classList.toggle('active',t==='vouchers');tabProductPromos.classList.toggle('active',t==='productPromos');tabHomeBanner.classList.toggle('active',t==='homeBanner');if(t==='chat')loadChatConversations();if(t==='vouchers')loadVouchers();if(t==='productPromos')loadProductPromos();if(t==='homeBanner')loadHomeBanner()}
 
 let activeAdminConversation=null;
 async function loadChatConversations(){
   const box=document.getElementById('chatRows');if(!box)return;
   try{
     const rows=await api('/rest/v1/chat_conversations?select=*&order=last_message_at.desc.nullslast');
-    box.innerHTML=rows.length?rows.map(c=>`<tr><td>#${c.order_id}</td><td>${esc(c.customer_phone||'-')}</td><td>${esc(c.last_message_preview||'-')}</td><td>${c.last_message_at?new Date(c.last_message_at).toLocaleString('id-ID'):'-'}</td><td><div class="row-actions"><button class="btn primary" onclick="openAdminChat('${c.id}','${c.order_id}')">Buka Chat</button><button class="btn danger" onclick="deleteChatConversation('${c.id}','${c.order_id}')">Hapus</button></div></td></tr>`).join(''):'<tr><td colspan="5">Belum ada percakapan.</td></tr>';
-  }catch(e){box.innerHTML=`<tr><td colspan="5">Gagal memuat chat: ${esc(e.message)}. Pastikan CHAT_SCHEMA.sql sudah dijalankan di Supabase.</td></tr>`;}
+    box.innerHTML=rows.length?rows.map(c=>`<tr><td>${c.order_id?'#'+esc(c.order_id):'Pra-pembelian'}</td><td>${esc(c.customer_name||'-')}</td><td>${esc(c.customer_phone||'-')}</td><td>${esc(c.last_message_preview||'-')}</td><td>${c.last_message_at?new Date(c.last_message_at).toLocaleString('id-ID'):'-'}</td><td><div class="row-actions"><button class="btn primary" onclick="openAdminChat('${esc(c.id)}','${esc(c.order_id||'')}')">Buka Chat</button><button class="btn danger" onclick="deleteChatConversation('${esc(c.id)}','${esc(c.order_id||'')}')">Hapus</button></div></td></tr>`).join(''):'<tr><td colspan="6">Belum ada percakapan.</td></tr>';
+  }catch(e){box.innerHTML=`<tr><td colspan="6">Gagal memuat chat: ${esc(e.message)}. Pastikan CHAT_SCHEMA.sql sudah dijalankan di Supabase.</td></tr>`;}
 }
 async function deleteChatConversation(id,orderId){
- if(!confirm('Hapus seluruh percakapan chat untuk pesanan #'+orderId+'? Pesan dalam percakapan ini juga akan dihapus permanen.'))return;
+ if(!confirm('Hapus seluruh percakapan '+(orderId?'untuk pesanan #'+orderId:'pra-pembelian')+'? Pesan dalam percakapan ini juga akan dihapus permanen.'))return;
  try{
   await api('/rest/v1/chat_messages?conversation_id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:{'Prefer':'return=minimal'}});
   const deleted=await api('/rest/v1/chat_conversations?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:{'Prefer':'return=representation'}});
   if(!Array.isArray(deleted)||deleted.length===0)throw Error('Percakapan tidak terhapus. Periksa policy DELETE Supabase untuk chat_conversations.');
   if(activeAdminConversation&&String(activeAdminConversation.id)===String(id))closeAdminChat();
   await loadChatConversations();
-  alert('Chat pesanan #'+orderId+' berhasil dihapus.');
+  alert('Percakapan '+(orderId?'pesanan #'+orderId:'pra-pembelian')+' berhasil dihapus.');
  }catch(e){alert('Gagal menghapus chat: '+(e.message||e)+'. Periksa policy DELETE Supabase untuk chat_messages dan chat_conversations.')}
 }
 
 async function openAdminChat(id,orderId){
   activeAdminConversation={id,orderId};
-  document.getElementById('adminChatTitle').textContent='Chat Pesanan #'+orderId;
+  document.getElementById('adminChatTitle').textContent=orderId?'Chat Pesanan #'+orderId:'Chat Pra-Pembelian';
   document.getElementById('adminChatModal').classList.remove('hidden');
   await loadAdminChatMessages();
 }
