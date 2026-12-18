@@ -852,17 +852,29 @@ async function loadProducts() {
   const grid = document.getElementById('productGrid');
   grid.innerHTML = '<div class="empty">Memuat produk...</div>';
   try {
-    const [data, variants, sizes, options] = await Promise.all([
+    const [data, variants, sizes, options, images] = await Promise.all([
       sbFetch('/rest/v1/products?select=*&is_active=eq.true&order=created_at.desc'),
       sbFetch('/rest/v1/product_variants?select=*&is_active=eq.true&order=sort_order.asc,id.asc'),
       sbFetch('/rest/v1/product_sizes?select=*&is_active=eq.true&order=sort_order.asc,id.asc'),
-      sbFetch('/rest/v1/product_variant_options?select=*&is_active=eq.true&order=sort_order.asc,id.asc')
+      sbFetch('/rest/v1/product_variant_options?select=*&is_active=eq.true&order=sort_order.asc,id.asc'),
+      sbFetch('/rest/v1/product_images?select=*&is_active=eq.true&order=sort_order.asc,id.asc')
     ]);
     products = Array.isArray(data) ? data : [];
     productVariants = Array.isArray(variants) ? variants : [];
     productSizes = Array.isArray(sizes) ? sizes : [];
     const productOptions = Array.isArray(options) ? options : [];
-    products.forEach(p=>{p.variants=productVariants.filter(v=>String(v.product_id)===String(p.id)).sort((a,b)=>Number(a.sort_order??999999)-Number(b.sort_order??999999)||String(a.id).localeCompare(String(b.id)));p.sizes=productSizes.filter(x=>String(x.product_id)===String(p.id)).sort((a,b)=>Number(a.sort_order??999999)-Number(b.sort_order??999999)||String(a.id).localeCompare(String(b.id)));p.options=productOptions.filter(o=>String(o.product_id)===String(p.id)).sort((a,b)=>Number(a.sort_order??999999)-Number(b.sort_order??999999)||String(a.id).localeCompare(String(b.id)));p.reviewAverage=null;p.reviewCount=0;});
+    const productImages = Array.isArray(images) ? images : [];
+    products.forEach(p=>{
+      p.images = productImages
+        .filter(x=>String(x.product_id)===String(p.id) && x.is_active!==false)
+        .sort((a,b)=>Number(a.sort_order??999999)-Number(b.sort_order??999999)||String(a.id).localeCompare(String(b.id)));
+      // Foto pertama dari daftar admin menjadi foto utama, sisanya tetap menjadi galeri.
+      if(p.images.length) p.image_url = p.images[0].image_url || p.image_url;
+      p.variants=productVariants.filter(v=>String(v.product_id)===String(p.id)).sort((a,b)=>Number(a.sort_order??999999)-Number(b.sort_order??999999)||String(a.id).localeCompare(String(b.id)));
+      p.sizes=productSizes.filter(x=>String(x.product_id)===String(p.id)).sort((a,b)=>Number(a.sort_order??999999)-Number(b.sort_order??999999)||String(a.id).localeCompare(String(b.id)));
+      p.options=productOptions.filter(o=>String(o.product_id)===String(p.id)).sort((a,b)=>Number(a.sort_order??999999)-Number(b.sort_order??999999)||String(a.id).localeCompare(String(b.id)));
+      p.reviewAverage=null;p.reviewCount=0;
+    });
     // Promo khusus produk; kegagalan membaca tabel promo tidak mengganggu katalog.
     try {
       const promos = await sbFetch('/rest/v1/product_promotions?select=*&is_active=eq.true&order=created_at.desc');
