@@ -854,8 +854,8 @@ async function loadProducts() {
   try {
     const [data, variants, sizes, options] = await Promise.all([
       sbFetch('/rest/v1/products?select=*&is_active=eq.true&order=created_at.desc'),
-      sbFetch('/rest/v1/product_variants?select=*&is_active=eq.true&order=created_at.asc'),
-      sbFetch('/rest/v1/product_sizes?select=*&is_active=eq.true&order=created_at.asc'),
+      sbFetch('/rest/v1/product_variants?select=*&is_active=eq.true&order=sort_order.asc,id.asc'),
+      sbFetch('/rest/v1/product_sizes?select=*&is_active=eq.true&order=sort_order.asc,id.asc'),
       sbFetch('/rest/v1/product_variant_options?select=*&is_active=eq.true&order=created_at.asc')
     ]);
     products = Array.isArray(data) ? data : [];
