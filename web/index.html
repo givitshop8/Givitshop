@@ -856,13 +856,13 @@ async function loadProducts() {
       sbFetch('/rest/v1/products?select=*&is_active=eq.true&order=created_at.desc'),
       sbFetch('/rest/v1/product_variants?select=*&is_active=eq.true&order=sort_order.asc,id.asc'),
       sbFetch('/rest/v1/product_sizes?select=*&is_active=eq.true&order=sort_order.asc,id.asc'),
-      sbFetch('/rest/v1/product_variant_options?select=*&is_active=eq.true&order=created_at.asc')
+      sbFetch('/rest/v1/product_variant_options?select=*&is_active=eq.true&order=sort_order.asc,id.asc')
     ]);
     products = Array.isArray(data) ? data : [];
     productVariants = Array.isArray(variants) ? variants : [];
     productSizes = Array.isArray(sizes) ? sizes : [];
     const productOptions = Array.isArray(options) ? options : [];
-    products.forEach(p=>{p.variants=productVariants.filter(v=>String(v.product_id)===String(p.id));p.sizes=productSizes.filter(x=>String(x.product_id)===String(p.id));p.options=productOptions.filter(o=>String(o.product_id)===String(p.id));p.reviewAverage=null;p.reviewCount=0;});
+    products.forEach(p=>{p.variants=productVariants.filter(v=>String(v.product_id)===String(p.id)).sort((a,b)=>Number(a.sort_order??999999)-Number(b.sort_order??999999)||String(a.id).localeCompare(String(b.id)));p.sizes=productSizes.filter(x=>String(x.product_id)===String(p.id)).sort((a,b)=>Number(a.sort_order??999999)-Number(b.sort_order??999999)||String(a.id).localeCompare(String(b.id)));p.options=productOptions.filter(o=>String(o.product_id)===String(p.id)).sort((a,b)=>Number(a.sort_order??999999)-Number(b.sort_order??999999)||String(a.id).localeCompare(String(b.id)));p.reviewAverage=null;p.reviewCount=0;});
     // Promo khusus produk; kegagalan membaca tabel promo tidak mengganggu katalog.
     try {
       const promos = await sbFetch('/rest/v1/product_promotions?select=*&is_active=eq.true&order=created_at.desc');
