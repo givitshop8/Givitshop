@@ -368,7 +368,7 @@ async function refresh(){await Promise.all([loadProducts(),loadOrders()]);render
 async function pollOrders(){try{await loadOrders();renderStats();renderNewOrderAlert()}catch(e){}}
 setInterval(()=>{if(token)pollOrders()},30000)
 async function loadProducts(){
- const [ps,vs,ss,os,imgs]=await Promise.all([api('/rest/v1/products?select=*&order=created_at.desc'),api('/rest/v1/product_variants?select=*&order=created_at.asc'),api('/rest/v1/product_sizes?select=*&order=created_at.asc'),api('/rest/v1/product_variant_options?select=*&order=created_at.asc'),api('/rest/v1/product_images?select=*&order=sort_order.asc')]);
+ const [ps,vs,ss,os,imgs]=await Promise.all([api('/rest/v1/products?select=*&order=created_at.desc'),api('/rest/v1/product_variants?select=*&order=sort_order.asc,id.asc'),api('/rest/v1/product_sizes?select=*&order=sort_order.asc,id.asc'),api('/rest/v1/product_variant_options?select=*&order=created_at.asc'),api('/rest/v1/product_images?select=*&order=sort_order.asc')]);
  products=ps.map(p=>({...p,images:imgs.filter(x=>String(x.product_id)===String(p.id)).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)),variants:vs.filter(v=>String(v.product_id)===String(p.id)),sizes:ss.filter(x=>String(x.product_id)===String(p.id)),options:os.filter(o=>String(o.product_id)===String(p.id))}));
  renderProducts();renderVoucherProductPicker();renderProductPromoPicker();
 }
@@ -471,10 +471,10 @@ async function saveProduct(){
   if(files.length){image_url=await uploadProductImage(id,files[0],0)}
   const weight=Math.round(Number(pweight.value||100));if(weight<1||weight>1000){alert('Berat produk harus 1–1000 gram.');return;}
   const old=products.find(x=>x.id===id);const oldVariants=old?.variants||[];const oldSizes=old?.sizes||[];
-  const cleanSizes=editingSizes.filter(v=>String(v.name||'').trim()).map(v=>({id:v.id||crypto.randomUUID(),product_id:id,name:String(v.name).trim(),is_active:true}));
+  const cleanSizes=editingSizes.filter(v=>String(v.name||'').trim()).map((v,index)=>({id:v.id||crypto.randomUUID(),product_id:id,name:String(v.name).trim(),sort_order:index,is_active:true}));
   const sizeIds=new Set(cleanSizes.map(x=>String(x.id)));
   const cleanVariants=[];
-  for(const v of editingVariants.filter(v=>String(v.name||'').trim())){const vid=v.id||crypto.randomUUID();v.id=vid;const img=await uploadVariantImage(vid,v.file,v.image_url);v.image_url=img;cleanVariants.push({id:vid,product_id:id,name:String(v.name).trim(),price:Number(pprice.value||0),stock:0,weight_grams:weight,image_url:img,is_active:true});}
+  const orderedEditingVariants=editingVariants.filter(v=>String(v.name||'').trim());for(let variantIndex=0;variantIndex<orderedEditingVariants.length;variantIndex++){const v=orderedEditingVariants[variantIndex];const vid=v.id||crypto.randomUUID();v.id=vid;const img=await uploadVariantImage(vid,v.file,v.image_url);v.image_url=img;cleanVariants.push({id:vid,product_id:id,name:String(v.name).trim(),sort_order:variantIndex,price:Number(pprice.value||0),stock:0,weight_grams:weight,image_url:img,is_active:true});}
   // preserve old records but deactivate removed ones
   for(const oldV of oldVariants.filter(oldV=>!cleanVariants.some(newV=>String(newV.id)===String(oldV.id)))) await api('/rest/v1/product_variants?id=eq.'+encodeURIComponent(oldV.id),{method:'PATCH',headers:{'Prefer':'return=minimal'},body:JSON.stringify({is_active:false})});
   for(const oldS of oldSizes.filter(oldS=>!cleanSizes.some(newS=>String(newS.id)===String(oldS.id)))) await api('/rest/v1/product_sizes?id=eq.'+encodeURIComponent(oldS.id),{method:'PATCH',headers:{'Prefer':'return=minimal'},body:JSON.stringify({is_active:false})});
